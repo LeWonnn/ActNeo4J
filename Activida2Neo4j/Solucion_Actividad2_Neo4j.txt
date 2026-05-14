@@ -1,0 +1,350 @@
+SOLUCION COMPLETA - ACTIVIDAD 2 NEO4J
+Bases de Datos Orientadas a Grafos - Ecosistema Turistico Inteligente
+
+INTEGRANTES: Escribir aqui los nombres del equipo.
+
+NOTA IMPORTANTE SOBRE GITHUB
+1. Cree un repositorio publico en GitHub, por ejemplo: Actividad2Neo4j.
+2. Suba la carpeta csv completa a la raiz del repositorio o a una carpeta llamada csv.
+3. Abra cada CSV en GitHub, pulse Raw y copie la ruta base.
+4. En los scripts de carga, reemplace:
+   https://raw.githubusercontent.com/USUARIO/Actividad2Neo4j/main/csv/
+   por la ruta real de su repositorio.
+
+============================================================
+1. ARCHIVOS CSV CREADOS
+============================================================
+Se crearon 6 archivos para nodos, todos con 15 registros, cumpliendo el minimo solicitado:
+- usuarios.csv
+- lugares.csv
+- alojamientos.csv
+- eventos.csv
+- ciudades.csv
+- intereses.csv
+
+Tambien se crearon archivos CSV para relaciones:
+- vive_en.csv
+- visito.csv
+- se_hospedo.csv
+- recomienda.csv
+- afin_a.csv
+- situado_en.csv
+- define_estilo.csv
+- conoce_a.csv
+- localizado_en.csv
+- ocurre_en.csv
+- promueve.csv
+
+Justificacion: separar nodos y relaciones facilita la carga con LOAD CSV, evita duplicados por MERGE en nodos y permite modelar el grafo segun la figura del taller: Usuario, Lugar, Alojamiento, Evento, Ciudad e Interes, con relaciones de residencia, visitas, hospedajes, afinidades, ubicacion y recomendacion.
+
+============================================================
+2. SCRIPT DE LIMPIEZA, CONSTRAINTS Y CARGA EN NEO4J
+============================================================
+Ejecute esto en Neo4j Browser o Neo4j Desktop. Cambie la variable base por su URL Raw de GitHub.
+
+:param base => 'https://raw.githubusercontent.com/USUARIO/Actividad2Neo4j/main/csv/';
+
+// OPCIONAL: limpiar la base antes de cargar
+MATCH (n) DETACH DELETE n;
+
+// Restricciones para no duplicar nodos
+CREATE CONSTRAINT usuario_id IF NOT EXISTS FOR (u:Usuario) REQUIRE u.id IS UNIQUE;
+CREATE CONSTRAINT lugar_id IF NOT EXISTS FOR (l:Lugar) REQUIRE l.id IS UNIQUE;
+CREATE CONSTRAINT alojamiento_id IF NOT EXISTS FOR (a:Alojamiento) REQUIRE a.id IS UNIQUE;
+CREATE CONSTRAINT evento_id IF NOT EXISTS FOR (e:Evento) REQUIRE e.id IS UNIQUE;
+CREATE CONSTRAINT ciudad_id IF NOT EXISTS FOR (c:Ciudad) REQUIRE c.id IS UNIQUE;
+CREATE CONSTRAINT interes_id IF NOT EXISTS FOR (i:Interes) REQUIRE i.id IS UNIQUE;
+
+// -------------------- NODOS --------------------
+LOAD CSV WITH HEADERS FROM $base + 'usuarios.csv' AS row
+MERGE (u:Usuario {id: toInteger(row.id)})
+SET u.nombre = row.nombre,
+    u.nacionalidad = row.nacionalidad,
+    u.presupuesto_lvl = toInteger(row.presupuesto_lvl),
+    u.intereses = split(row.intereses, '|'),
+    u.nivel_experto = toInteger(row.nivel_experto);
+
+LOAD CSV WITH HEADERS FROM $base + 'lugares.csv' AS row
+MERGE (l:Lugar {id: toInteger(row.id)})
+SET l.nombre = row.nombre,
+    l.tipo = row.tipo,
+    l.calificacion_avg = toFloat(row.calificacion_avg),
+    l.popularidad_actual = toInteger(row.popularidad_actual);
+
+LOAD CSV WITH HEADERS FROM $base + 'alojamientos.csv' AS row
+MERGE (a:Alojamiento {id: toInteger(row.id)})
+SET a.nombre = row.nombre,
+    a.estrellas = toInteger(row.estrellas),
+    a.precio_noche = toInteger(row.precio_noche),
+    a.tipo = row.tipo,
+    a.pet_friendly = toBoolean(row.pet_friendly);
+
+LOAD CSV WITH HEADERS FROM $base + 'eventos.csv' AS row
+MERGE (e:Evento {id: toInteger(row.id)})
+SET e.nombre = row.nombre,
+    e.fecha_inicio = date(row.fecha_inicio),
+    e.fecha_fin = date(row.fecha_fin),
+    e.tipo = row.tipo,
+    e.tematica = row.tematica,
+    e.sold_out = toBoolean(row.sold_out);
+
+LOAD CSV WITH HEADERS FROM $base + 'ciudades.csv' AS row
+MERGE (c:Ciudad {id: toInteger(row.id)})
+SET c.nombre = row.nombre,
+    c.clima_dominante = row.clima_dominante,
+    c.altitud = toInteger(row.altitud),
+    c.gentilicio = row.gentilicio;
+
+LOAD CSV WITH HEADERS FROM $base + 'intereses.csv' AS row
+MERGE (i:Interes {id: toInteger(row.id)})
+SET i.nombre = row.nombre;
+
+// -------------------- RELACIONES --------------------
+LOAD CSV WITH HEADERS FROM $base + 'vive_en.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (c:Ciudad {id: toInteger(row.ciudad_id)})
+MERGE (u)-[r:VIVE_EN]->(c)
+SET r.barrio_residencia = row.barrio_residencia,
+    r.tiempo_viviendo = toInteger(row.tiempo_viviendo);
+
+LOAD CSV WITH HEADERS FROM $base + 'visito.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (l:Lugar {id: toInteger(row.lugar_id)})
+MERGE (u)-[r:`VISITÓ`]->(l)
+SET r.fecha = date(row.fecha),
+    r.puntuacion = toInteger(row.puntuacion),
+    r.es_favorito = toBoolean(row.es_favorito);
+
+LOAD CSV WITH HEADERS FROM $base + 'se_hospedo.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (a:Alojamiento {id: toInteger(row.alojamiento_id)})
+MERGE (u)-[r:`SE_HOSPEDÓ`]->(a)
+SET r.noches = toInteger(row.noches),
+    r.motivo = row.motivo,
+    r.mes_viaje = row.mes_viaje;
+
+LOAD CSV WITH HEADERS FROM $base + 'recomienda.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (l:Lugar {id: toInteger(row.lugar_id)})
+MERGE (u)-[r:RECOMIENDA]->(l)
+SET r.canal = row.canal,
+    r.codigo_descuento = row.codigo_descuento;
+
+LOAD CSV WITH HEADERS FROM $base + 'afin_a.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (i:Interes {id: toInteger(row.interes_id)})
+MERGE (u)-[r:`AFÍN_A`]->(i)
+SET r.nivel_afinidad = toFloat(row.nivel_afinidad);
+
+LOAD CSV WITH HEADERS FROM $base + 'situado_en.csv' AS row
+MATCH (l:Lugar {id: toInteger(row.lugar_id)})
+MATCH (c:Ciudad {id: toInteger(row.ciudad_id)})
+MERGE (l)-[r:SITUADO_EN]->(c)
+SET r.barrio = row.barrio,
+    r.coordenadas = row.coordenadas;
+
+LOAD CSV WITH HEADERS FROM $base + 'define_estilo.csv' AS row
+MATCH (l:Lugar {id: toInteger(row.lugar_id)})
+MATCH (i:Interes {id: toInteger(row.interes_id)})
+MERGE (l)-[r:DEFINE_ESTILO]->(i)
+SET r.relevancia = row.relevancia;
+
+LOAD CSV WITH HEADERS FROM $base + 'conoce_a.csv' AS row
+MATCH (u:Usuario {id: toInteger(row.usuario_id)})
+MATCH (a:Usuario {id: toInteger(row.amigo_id)})
+MERGE (u)-[r:CONOCE_A]->(a)
+SET r.desde = date(row.desde),
+    r.tipo_vinculo = row.tipo_vinculo;
+
+LOAD CSV WITH HEADERS FROM $base + 'localizado_en.csv' AS row
+MATCH (a:Alojamiento {id: toInteger(row.alojamiento_id)})
+MATCH (c:Ciudad {id: toInteger(row.ciudad_id)})
+MERGE (a)-[r:LOCALIZADO_EN]->(c)
+SET r.zona = row.zona;
+
+LOAD CSV WITH HEADERS FROM $base + 'ocurre_en.csv' AS row
+MATCH (e:Evento {id: toInteger(row.evento_id)})
+MATCH (c:Ciudad {id: toInteger(row.ciudad_id)})
+MERGE (e)-[r:OCURRE_EN]->(c)
+SET r.lugar_evento = row.lugar_evento;
+
+LOAD CSV WITH HEADERS FROM $base + 'promueve.csv' AS row
+MATCH (e:Evento {id: toInteger(row.evento_id)})
+MATCH (i:Interes {id: toInteger(row.interes_id)})
+MERGE (e)-[r:PROMUEVE]->(i)
+SET r.intensidad = toFloat(row.intensidad);
+
+Justificacion de carga: MERGE se usa para nodos y relaciones para evitar duplicados si el script se ejecuta mas de una vez. toInteger, toFloat, toBoolean y date convierten textos CSV al tipo de dato correcto, como solicita el taller.
+
+============================================================
+3. CONSULTAS SOLICITADAS Y JUSTIFICACION
+============================================================
+
+CONSULTA 1. Intereses que mas definen los lugares visitados por un usuario especifico.
+
+:param usuarioId => 1;
+
+MATCH (u:Usuario {id: $usuarioId})-[v:`VISITÓ`]->(l:Lugar)-[de:DEFINE_ESTILO]->(i:Interes)
+WHERE v.puntuacion >= 4
+RETURN u.nombre AS usuario,
+       i.nombre AS interes,
+       count(l) AS veces_en_lugares_visitados,
+       round(avg(v.puntuacion), 2) AS promedio_puntuacion,
+       collect(DISTINCT l.nombre) AS lugares_relacionados
+ORDER BY veces_en_lugares_visitados DESC, promedio_puntuacion DESC;
+
+Justificacion: se toman las visitas con puntuacion alta porque representan gusto real del turista. Luego se llega desde Lugar hasta Interes mediante DEFINE_ESTILO y se cuenta cuantas veces se repite cada interes. El interes con mayor frecuencia define mejor el perfil del usuario.
+
+CONSULTA 2. Lugares de una ciudad especifica visitados por un turista y cuales tiene como favoritos.
+
+:param usuarioId => 1;
+:param ciudadNombre => 'Cali';
+
+MATCH (u:Usuario {id: $usuarioId})-[v:`VISITÓ`]->(l:Lugar)-[s:SITUADO_EN]->(c:Ciudad {nombre: $ciudadNombre})
+RETURN u.nombre AS turista,
+       c.nombre AS ciudad,
+       l.nombre AS lugar_visitado,
+       l.tipo AS tipo,
+       v.fecha AS fecha_visita,
+       v.puntuacion AS puntuacion,
+       v.es_favorito AS es_favorito,
+       CASE WHEN v.es_favorito THEN 'Favorito' ELSE 'Visitado no favorito' END AS clasificacion
+ORDER BY v.es_favorito DESC, v.puntuacion DESC, v.fecha DESC;
+
+Justificacion: la consulta cruza Usuario, VISITO, Lugar y Ciudad. El filtro por ciudad permite medir que tan bien conoce el turista un destino y el booleano es_favorito permite distinguir una visita casual de una preferencia fuerte.
+
+CONSULTA 3. Lugares mas populares o mas visitados en una ciudad determinada.
+
+:param ciudadNombre => 'Cali';
+
+MATCH (l:Lugar)-[:SITUADO_EN]->(c:Ciudad {nombre: $ciudadNombre})
+OPTIONAL MATCH (u:Usuario)-[v:`VISITÓ`]->(l)
+RETURN c.nombre AS ciudad,
+       l.nombre AS lugar,
+       l.tipo AS tipo,
+       count(v) AS total_visitas,
+       round(avg(v.puntuacion), 2) AS promedio_puntuacion,
+       l.popularidad_actual AS popularidad_registrada
+ORDER BY total_visitas DESC, popularidad_registrada DESC, promedio_puntuacion DESC;
+
+Justificacion: count(v) mide la popularidad real por cantidad de visitas. Se conserva popularidad_actual como criterio secundario, porque puede venir de la plataforma o de datos externos. OPTIONAL MATCH permite mostrar lugares aunque todavia no tengan visitas.
+
+CONSULTA 4. Alojamientos con presencia o sucursales en mas de tres ciudades.
+
+MATCH (a:Alojamiento)-[:LOCALIZADO_EN]->(c:Ciudad)
+WITH a, collect(DISTINCT c.nombre) AS ciudades, count(DISTINCT c) AS total_ciudades
+WHERE total_ciudades > 3
+RETURN a.nombre AS alojamiento,
+       a.tipo AS tipo,
+       a.estrellas AS estrellas,
+       a.precio_noche AS precio_noche,
+       total_ciudades,
+       ciudades
+ORDER BY total_ciudades DESC, a.estrellas DESC;
+
+Justificacion: un alojamiento puede tener sucursales en diferentes ciudades por medio de LOCALIZADO_EN. Se usa count(DISTINCT c) para contar ciudades unicas y evitar repetir una ciudad si hay mas de una zona o registro.
+
+CONSULTA 5. Lugares recomendados a un usuario segun intereses de sitios visitados previamente y que aun no conozca.
+
+:param usuarioId => 1;
+
+MATCH (u:Usuario {id: $usuarioId})-[v:`VISITÓ`]->(:Lugar)-[:DEFINE_ESTILO]->(i:Interes)
+WHERE v.puntuacion >= 4
+WITH u, i, count(*) AS fuerza_interes
+MATCH (recomendado:Lugar)-[:DEFINE_ESTILO]->(i)
+WHERE NOT (u)-[:`VISITÓ`]->(recomendado)
+RETURN u.nombre AS usuario,
+       recomendado.nombre AS lugar_recomendado,
+       recomendado.tipo AS tipo,
+       collect(DISTINCT i.nombre) AS intereses_compartidos,
+       sum(fuerza_interes) AS puntaje_por_historial,
+       recomendado.calificacion_avg AS calificacion_avg,
+       recomendado.popularidad_actual AS popularidad_actual
+ORDER BY puntaje_por_historial DESC, calificacion_avg DESC, popularidad_actual DESC
+LIMIT 10;
+
+Justificacion: esta recomendacion usa el historial del usuario. Primero identifica intereses de lugares que ya le gustaron, despues busca otros lugares con esos intereses y excluye los ya visitados. El orden prioriza coincidencias mas fuertes y lugares mejor calificados.
+
+CONSULTA 6. Eventos proximos recomendados por relacion AFÍN_A, que promuevan la tematica y no esten agotados.
+
+:param usuarioId => 1;
+:param fechaActual => date('2026-01-01');
+
+MATCH (u:Usuario {id: $usuarioId})-[af:`AFÍN_A`]->(i:Interes)<-[p:PROMUEVE]-(e:Evento)
+WHERE e.fecha_inicio >= $fechaActual
+  AND e.sold_out = false
+  AND NOT (u)-[:`VISITÓ`]->(e)
+RETURN u.nombre AS usuario,
+       e.nombre AS evento_recomendado,
+       e.tipo AS tipo_evento,
+       e.tematica AS tematica,
+       e.fecha_inicio AS fecha_inicio,
+       e.fecha_fin AS fecha_fin,
+       i.nombre AS interes_relacionado,
+       af.nivel_afinidad AS nivel_afinidad,
+       p.intensidad AS intensidad_evento,
+       round((af.nivel_afinidad * p.intensidad), 3) AS puntaje_recomendacion
+ORDER BY puntaje_recomendacion DESC, e.fecha_inicio ASC
+LIMIT 10;
+
+Justificacion: esta consulta no depende de visitas pasadas, sino de los gustos declarados del usuario en AFÍN_A. Filtra eventos proximos, disponibles y que promuevan esos intereses. El puntaje combina afinidad del usuario e intensidad del evento.
+
+Nota: En el modelo original VISITÓ se define hacia Lugar. Si el profesor exige registro especifico de asistencia a eventos, cree una relacion adicional (u)-[:ASISTIO_A]->(e:Evento) y cambie NOT (u)-[:`VISITÓ`]->(e) por NOT (u)-[:ASISTIO_A]->(e).
+
+CONSULTA 7. Alojamientos recomendados en una ciudad segun experiencias de amigos CONOCE_A, donde los amigos se hospedaron y el usuario aun no.
+
+:param usuarioId => 1;
+:param ciudadNombre => 'Cartagena';
+
+MATCH (u:Usuario {id: $usuarioId})-[:CONOCE_A]->(amigo:Usuario)-[h:`SE_HOSPEDÓ`]->(a:Alojamiento)-[:LOCALIZADO_EN]->(c:Ciudad {nombre: $ciudadNombre})
+WHERE NOT (u)-[:`SE_HOSPEDÓ`]->(a)
+RETURN u.nombre AS usuario,
+       c.nombre AS ciudad,
+       a.nombre AS alojamiento_recomendado,
+       a.tipo AS tipo,
+       a.estrellas AS estrellas,
+       a.precio_noche AS precio_noche,
+       a.pet_friendly AS pet_friendly,
+       count(DISTINCT amigo) AS amigos_que_lo_usaron,
+       collect(DISTINCT amigo.nombre) AS recomendado_por,
+       sum(h.noches) AS noches_acumuladas_amigos
+ORDER BY amigos_que_lo_usaron DESC, noches_acumuladas_amigos DESC, a.estrellas DESC, a.precio_noche ASC
+LIMIT 10;
+
+Justificacion: la consulta representa el boca a boca digital. Parte del usuario, pasa a sus amigos por CONOCE_A, identifica los alojamientos donde ellos se hospedaron, filtra por ciudad y excluye los alojamientos ya usados por el usuario.
+
+============================================================
+4. CONSULTAS DE VERIFICACION RECOMENDADAS
+============================================================
+
+// Ver cantidad de nodos por etiqueta
+MATCH (n)
+RETURN labels(n) AS etiqueta, count(*) AS total
+ORDER BY etiqueta;
+
+// Ver cantidad de relaciones por tipo
+MATCH ()-[r]->()
+RETURN type(r) AS relacion, count(*) AS total
+ORDER BY relacion;
+
+// Visualizar una muestra del grafo
+MATCH p=(u:Usuario)-[*1..2]-(n)
+RETURN p
+LIMIT 50;
+
+Justificacion: estas consultas ayudan a demostrar al profesor que la carga fue exitosa y que el grafo contiene nodos y relaciones suficientes para resolver las consultas.
+
+============================================================
+5. COMO ENTREGAR
+============================================================
+1. Subir todos los CSV a GitHub publico.
+2. Probar el script en Neo4j Desktop, Neo4j Aura o Neo4j Browser.
+3. Copiar este archivo .txt dentro de la carpeta de entrega.
+4. Comprimir la carpeta con el nombre Activida2Neo4j.zip.
+5. Entregar el .zip en la plataforma antes de la fecha indicada por el profesor.
+
+Aplicaciones recomendadas:
+- Neo4j Desktop o Neo4j AuraDB para ejecutar el script y las consultas.
+- GitHub para alojar los CSV en modo publico.
+- Visual Studio Code o Bloc de notas para editar el archivo .txt.
+- Windows: clic derecho > Enviar a > Carpeta comprimida. Mac: clic derecho > Comprimir.
